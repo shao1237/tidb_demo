@@ -64,15 +64,15 @@ func (h *ProductHandler) CreateProduct(w http.ResponseWriter, r *http.Request) {
 
 // GetProduct 處理 GET /v1/products/{id} 請求，根據 ID 查詢單一商品
 func (h *ProductHandler) GetProduct(w http.ResponseWriter, r *http.Request) {
-	// 取得路徑參數中的 id 並轉換為 64 位元整數 (防止 AUTO_RANDOM 溢出)
+	// 取得路徑參數中的 id 並轉換為整數 (INT AUTO_INCREMENT)
 	idStr := r.PathValue("id")
-	id, err := strconv.ParseInt(idStr, 10, 64)
+	id, err := strconv.Atoi(idStr)
 	if err != nil {
 		h.respondError(w, http.StatusBadRequest, "無效的商品 ID 格式")
 		return
 	}
 
-	// 呼交 DAO 層查詢商品
+	// 呼叫 DAO 層查詢商品
 	p, err := h.store.Get(r.Context(), id)
 	if err != nil {
 		// 若為查無資料的特定錯誤，回傳 404 Not Found
@@ -105,9 +105,9 @@ func (h *ProductHandler) ListProducts(w http.ResponseWriter, r *http.Request) {
 
 // UpdateProduct 處理 PUT /v1/products/{id} 請求，根據 ID 更新商品資訊
 func (h *ProductHandler) UpdateProduct(w http.ResponseWriter, r *http.Request) {
-	// 取得並解析路徑中的 id 參數為 64 位元整數
+	// 取得並解析路徑中的 id 參數為整數
 	idStr := r.PathValue("id")
-	id, err := strconv.ParseInt(idStr, 10, 64)
+	id, err := strconv.Atoi(idStr)
 	if err != nil {
 		h.respondError(w, http.StatusBadRequest, "無效的商品 ID 格式")
 		return
@@ -155,9 +155,9 @@ func (h *ProductHandler) UpdateProduct(w http.ResponseWriter, r *http.Request) {
 
 // DeleteProduct 處理 DELETE /v1/products/{id} 請求，根據 ID 刪除商品
 func (h *ProductHandler) DeleteProduct(w http.ResponseWriter, r *http.Request) {
-	// 取得並解析路徑中的 id 參數為 64 位元整數
+	// 取得並解析路徑中的 id 參數為整數
 	idStr := r.PathValue("id")
-	id, err := strconv.ParseInt(idStr, 10, 64)
+	id, err := strconv.Atoi(idStr)
 	if err != nil {
 		h.respondError(w, http.StatusBadRequest, "無效的商品 ID 格式")
 		return
@@ -185,7 +185,7 @@ func (h *ProductHandler) respondJSON(w http.ResponseWriter, status int, payload 
 	_ = json.NewEncoder(w).Encode(payload)
 }
 
-// respondError 輔助函數：回傳統一格式的 JSON 錯誤訊息
+// respondError 輔助函數：回傳統一格式 of JSON 錯誤訊息
 func (h *ProductHandler) respondError(w http.ResponseWriter, status int, message string) {
 	h.respondJSON(w, status, map[string]string{"error": message})
 }

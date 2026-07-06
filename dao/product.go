@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"example.com/tidb-crud-demo/models"
 	"github.com/jmoiron/sqlx"
@@ -25,39 +26,31 @@ func NewProductStore(db *sqlx.DB) *ProductStore {
 	return &ProductStore{db: db}
 }
 
-// Create 建立商品，並回填生成的自動遞增 ID (AUTO_RANDOM)
+// Create 建立商品，給予 Go 端當前時間，並直接調用 xo 自動生成之 Insert() 方法 (100% 原始碼生成寫入)
 func (s *ProductStore) Create(ctx context.Context, p *models.Product) error {
-	// 使用 NamedExecContext 以便直接使用結構體欄位名稱綁定參數
-	query := `INSERT INTO products (name, price, quantity) VALUES (:name, :price, :quantity)`
-	res, err := s.db.NamedExecContext(ctx, query, p)
-	if err != nil {
+	now := time.Now()
+	p.CreatedAt = now
+	p.UpdatedAt = now
+
+	if err := p.Insert(ctx, s.db); err != nil {
 		return fmt.Errorf("dao: 建立商品失敗: %w", err)
 	}
-	// 取得自動生成的 ID 欄位值
-	id, err := res.LastInsertId()
-	if err != nil {
-		return fmt.Errorf("dao: 取得新增商品之自動生成 ID 失敗: %w", err)
-	}
-	p.ID = id // 回填 ID 至結構體中
 	return nil
 }
 
-// Get 根據 ID 查詢商品，若查無資料會回傳 ErrProductNotFound
-func (s *ProductStore) Get(ctx context.Context, id int64) (*models.Product, error) {
-	var p models.Product
-	query := `SELECT id, name, price, quantity, created_at, updated_at FROM products WHERE id = ?`
-	err := s.db.GetContext(ctx, &p, query, id)
+// Get 根據 ID 查詢商品，呼叫 xo 自動生成之 ProductByID 方法
+func (s *ProductStore) Get(ctx context.Context, id int) (*models.Product, error) {
+	p, err := models.ProductByID(ctx, s.db, id)
 	if err != nil {
-		// 若查無資料，回傳 ErrProductNotFound 並包裝原始錯誤
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("%w: %w", ErrProductNotFound, err)
 		}
 		return nil, fmt.Errorf("dao: 查詢商品失敗: %w", err)
 	}
-	return &p, nil
+	return p, nil
 }
 
-// List 查詢所有商品，並依照 ID 降冪 (由新到舊) 排序
+// List 查詢所有商品，並依照 ID 降冪 (30% 手寫部分，利用 sqlx 的 SelectContext 自動映射)
 func (s *ProductStore) List(ctx context.Context) ([]models.Product, error) {
 	var list []models.Product
 	query := `SELECT id, name, price, quantity, created_at, updated_at FROM products ORDER BY id DESC`
@@ -68,38 +61,44 @@ func (s *ProductStore) List(ctx context.Context) ([]models.Product, error) {
 	return list, nil
 }
 
-// Update 更新商品資訊，若查無此 ID 則回傳 ErrProductNotFound
+// Update 更新商品資訊，呼叫 xo 自動生成之 Update 方法
 func (s *ProductStore) Update(ctx context.Context, p *models.Product) error {
-	query := `UPDATE products SET name = :name, price = :price, quantity = :quantity WHERE id = :id`
-	res, err := s.db.NamedExecContext(ctx, query, p)
+	// 先查詢出 DB 原本的資料，取得帶有 _exists = true 狀態的 models.Product 實例
+	dbProd, err := models.ProductByID(ctx, s.db, p.ID)
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: %w", ErrProductNotFound, err)
+		}
+		return fmt.Errorf("dao: 查詢商品失敗: %w", err)
+	}
+
+	// 覆寫欄位
+	dbProd.Name = p.Name
+	dbProd.Price = p.Price
+	dbProd.Quantity = p.Quantity
+	dbProd.UpdatedAt = time.Now() // 更新修改時間
+
+	// 呼叫 xo 自動生成的 Update 方法
+	if err := dbProd.Update(ctx, s.db); err != nil {
 		return fmt.Errorf("dao: 更新商品失敗: %w", err)
-	}
-	// 檢查受影響的行數是否為 0
-	rows, err := res.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("dao: 取得更新受影響行數失敗: %w", err)
-	}
-	if rows == 0 {
-		return fmt.Errorf("%w: 更新影響行數為 0，ID 可能不存在", ErrProductNotFound)
 	}
 	return nil
 }
 
-// Delete 刪除商品，若查無此 ID 則回傳 ErrProductNotFound
-func (s *ProductStore) Delete(ctx context.Context, id int64) error {
-	query := `DELETE FROM products WHERE id = ?`
-	res, err := s.db.ExecContext(ctx, query, id)
+// Delete 刪除商品，呼叫 xo 自動生成之 Delete 方法
+func (s *ProductStore) Delete(ctx context.Context, id int) error {
+	// 先查詢出 DB 原本的資料，以確保商品存在並能以 _exists = true 的狀態執行 Delete
+	dbProd, err := models.ProductByID(ctx, s.db, id)
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: %w", ErrProductNotFound, err)
+		}
+		return fmt.Errorf("dao: 查詢商品失敗: %w", err)
+	}
+
+	// 呼叫 xo 自動生成的 Delete 方法
+	if err := dbProd.Delete(ctx, s.db); err != nil {
 		return fmt.Errorf("dao: 刪除商品失敗: %w", err)
-	}
-	// 檢查受影響的行數是否為 0
-	rows, err := res.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("dao: 取得刪除受影響行數失敗: %w", err)
-	}
-	if rows == 0 {
-		return fmt.Errorf("%w: 刪除影響行數為 0，ID 可能不存在", ErrProductNotFound)
 	}
 	return nil
 }

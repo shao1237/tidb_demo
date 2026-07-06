@@ -1,4 +1,4 @@
-$baseUrl = "http://127.0.0.1:8081/v1/products"
+$baseUrl = "http://127.0.0.1:8085/v1/products"
 
 Write-Host "================== 開始測試 TiDB CRUD Demo API ==================" -ForegroundColor Cyan
 

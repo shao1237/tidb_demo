@@ -54,7 +54,7 @@ func main() {
 	// 針對高並發寫入場景，主鍵採用 BIGINT AUTO_RANDOM 以避免傳統 AUTO_INCREMENT 的單點寫入熱點 (Hotspot)
 	logger.Printf("正在執行資料庫結構自動遷移...")
 	schema := `CREATE TABLE IF NOT EXISTS products (
-		id          BIGINT AUTO_RANDOM,
+		id          INT AUTO_INCREMENT,
 		name        VARCHAR(255) NOT NULL,
 		price       DECIMAL(10, 2) NOT NULL,
 		quantity    INT NOT NULL DEFAULT 0,
